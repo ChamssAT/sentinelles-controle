@@ -447,6 +447,8 @@ details summary { cursor: pointer; color: var(--encre-2); font-weight: 500; marg
         <div class="kpi"><div class="ico t-ocre"><svg><use href="#i-maj"/></svg></div><b id="n-telech" class="squelette">00</b><span>téléchargements d'APK</span></div>
       </div>
 
+      <p class="note" id="alerte-supabase" hidden style="margin-top:14px;padding:10px 12px;border-left:3px solid var(--ocre);background:rgba(214,130,58,.08)"></p>
+
       <div class="grille">
         <div class="carte c8">
           <div class="courbe-tete">
@@ -818,6 +820,23 @@ async function chargerVersions() {
 }
 
 // ------------------------------------------------------------ statistiques
+// État du service Supabase : null (pas encore appelé), "ok", "endormi" (injoignable) ou "refuse" (code).
+let etatSupabase = null;
+function lienSupabase() {
+  const sb = etat && etat.supabase;
+  const ref = sb && sb.url ? sb.url.replace(/^https?:\/\//, "").split(".")[0] : "";
+  return ref ? "https://supabase.com/dashboard/project/" + encodeURIComponent(ref) : "https://supabase.com/dashboard";
+}
+function alerteSupabase(texte) {
+  const a = $("alerte-supabase");
+  if (!a) return;
+  a.hidden = !texte;
+  a.innerHTML = texte || "";
+}
+// Message commun : projet Supabase gratuit mis en pause (le nom d'hôte disparaît, donc « Failed to fetch »).
+function messageEndormi() {
+  return `Service de statistiques endormi : le projet Supabase gratuit se met en pause après une semaine sans activité — les données sont conservées. <a href="${lienSupabase()}" target="_blank" rel="noopener">Ouvrir Supabase</a>, cliquez « Restore project », attendez une minute, puis rechargez cette page.`;
+}
 function poser(id, n) { const el = $(id); el.classList.remove("squelette"); el.textContent = n === null || n === undefined ? "?" : fmt(n); el.title = n === null ? "service de comptage injoignable : réessayez" : ""; }
 // Compteur anonyme (abacus) : 30 requêtes / 10 s au plus, et des erreurs 500 passagères. Les requêtes partent donc
 // une par une (file), avec 2 nouvelles tentatives ; une valeur illisible vaut null (« ? »), jamais un faux 0.
@@ -847,8 +866,10 @@ async function statsSupabase() {
     const r = await fetch(sb.url.replace(/\/$/, "") + "/rest/v1/rpc/statistiques", { method: "POST", cache: "no-store",
       headers: { apikey: sb.cle, "Content-Type": "application/json", ...(sb.cle.startsWith("eyJ") ? { Authorization: "Bearer " + sb.cle } : {}) },
       body: JSON.stringify({ p_code: code }) });
-    return r.ok ? await r.json() : null;
-  } catch (e) { return null; }
+    if (!r.ok) { etatSupabase = [400, 401, 403].includes(r.status) ? "refuse" : "endormi"; return null; }
+    etatSupabase = "ok";
+    return await r.json();
+  } catch (e) { etatSupabase = "endormi"; return null; }
 }
 const cleJour = (d) => "j-" + d.toISOString().slice(0, 10).replace(/-/g, "");
 
@@ -883,6 +904,7 @@ async function chargerStats() {
   for (let i = 29; i >= 0; i--) { const d = new Date(); d.setUTCDate(d.getUTCDate() - i); jours.push(d); }
   const sbs = await statsSupabase();
   if (sbs) {   // vrais chiffres (liste des appareils)
+    alerteSupabase("");
     poser("n-install", sbs.installations); poser("n-lancements", sbs.lancements);
     const pj = sbs.par_jour || {};
     const vals = jours.map((d) => pj[d.toISOString().slice(0, 10).replace(/-/g, "")] || 0);
@@ -921,6 +943,7 @@ async function chargerStats() {
   $("par-version").innerHTML = lignes.length ? lignes.map(([c, n]) =>
     `<div class="l"><span>${echapper(nom(c))}</span><span class="jauge"><i style="width:${100 * n / m}%"></i></span><b>${n}</b></div>`).join("")
     : `<p class="note" style="margin:0">Aucun appareil compté pour l'instant. Les chiffres apparaîtront dès que des joueurs lanceront le jeu avec internet.</p>`;
+  alerteSupabase(etatSupabase === "endormi" ? messageEndormi() : etatSupabase === "refuse" ? "Code du panneau refusé : saisissez le code actuel dans l'onglet Appareils." : "");
 }
 
 // ------------------------------------------------------------ liste des appareils (Supabase)
@@ -954,13 +977,22 @@ async function chargerAppareils() {
       headers: { apikey: sb.cle, "Content-Type": "application/json", ...(sb.cle.startsWith("eyJ") ? { Authorization: "Bearer " + sb.cle } : {}) },
       body: JSON.stringify({ p_code: code }) });
     if (!r.ok) {
-      if ([400, 401, 403].includes(r.status)) { memoire.effacer("pc_code"); $("code-panneau-zone").classList.remove("cache"); toast("Code du panneau refusé.", true); }
+      etatSupabase = [400, 401, 403].includes(r.status) ? "refuse" : "endormi";
+      if (etatSupabase === "refuse") { memoire.effacer("pc_code"); $("code-panneau-zone").classList.remove("cache"); toast("Code du panneau refusé.", true); }
       throw new Error("erreur " + r.status);
     }
+    etatSupabase = "ok";
+    alerteSupabase("");
     appareils = await r.json();
     $("code-panneau-zone").classList.add("cache");
     afficherAppareils();
-  } catch (e) { $("tous-appareils").innerHTML = `<tr><td colspan="7" class="vide">Liste indisponible (${echapper(e.message)}).</td></tr>`; }
+  } catch (e) {
+    const msg = etatSupabase === "endormi" ? messageEndormi()
+      : etatSupabase === "refuse" ? "Code du panneau refusé : saisissez le code actuel ci-dessus."
+      : `Liste indisponible (${echapper(e.message)}).`;
+    $("tous-appareils").innerHTML = `<tr><td colspan="7" class="vide">${msg}</td></tr>`;
+    if (etatSupabase === "endormi") $("par-pays").innerHTML = `<p class="note" style="margin:0">Indisponible tant que le service de statistiques est endormi.</p>`;
+  }
 }
 function afficherAppareils() {
   if (!appareils || !etat) return;
