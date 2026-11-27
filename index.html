@@ -440,12 +440,14 @@ details summary { cursor: pointer; color: var(--encre-2); font-weight: 500; marg
       </div>
 
       <div class="kpis">
-        <div class="kpi"><div class="ico t-ocre"><svg><use href="#i-gens"/></svg></div><b id="n-install" class="squelette">00</b><span>appareils ont installé le jeu</span></div>
+        <div class="kpi"><div class="ico t-ocre"><svg><use href="#i-gens"/></svg></div><b id="n-install" class="squelette">00</b><span id="libelle-install">appareils ont installé le jeu</span></div>
         <div class="kpi"><div class="ico t-acacia"><svg><use href="#i-soleil"/></svg></div><b id="n-jour" class="squelette">00</b><span>actifs aujourd'hui</span></div>
         <div class="kpi"><div class="ico t-nuit"><svg><use href="#i-semaine"/></svg></div><b id="n-7j" class="squelette">00</b><span>actifs sur 7 jours (cumul)</span></div>
         <div class="kpi"><div class="ico t-laterite"><svg><use href="#i-fusee"/></svg></div><b id="n-lancements" class="squelette">00</b><span>lancements en ligne</span></div>
         <div class="kpi"><div class="ico t-ocre"><svg><use href="#i-maj"/></svg></div><b id="n-telech" class="squelette">00</b><span>téléchargements d'APK</span></div>
       </div>
+
+      <p class="note" id="note-install" hidden style="margin-top:10px"></p>
 
       <p class="note" id="alerte-supabase" hidden style="margin-top:14px;padding:10px 12px;border-left:3px solid var(--ocre);background:rgba(214,130,58,.08)"></p>
 
@@ -905,6 +907,13 @@ async function chargerStats() {
   const sbs = await statsSupabase();
   if (sbs) {   // vrais chiffres (liste des appareils)
     alerteSupabase("");
+    const jma = (sbs.depuis || "").split("-");
+    const depuis = jma.length === 3 ? `${jma[2]}/${jma[1]}/${jma[0]}` : "";
+    $("libelle-install").textContent = "appareils suivis" + (depuis ? ` (depuis le ${depuis})` : "");
+    const ab = await compteur("installations");
+    const ni = $("note-install");
+    ni.hidden = ab === null;
+    if (ab !== null) ni.textContent = `Compteur historique : ${fmt(ab)} installation${ab > 1 ? "s" : ""} au total, y compris les appareils qui ne se sont pas reconnectés depuis l'activation de la liste. Peut contenir des essais techniques.`;
     poser("n-install", sbs.installations); poser("n-lancements", sbs.lancements);
     const pj = sbs.par_jour || {};
     const vals = jours.map((d) => pj[d.toISOString().slice(0, 10).replace(/-/g, "")] || 0);
@@ -1002,7 +1011,9 @@ function afficherAppareils() {
   // « en ligne » : signe de vie depuis moins de 6 min (le jeu ouvert en envoie un toutes les 4 min)
   const enLigne = (a) => Date.now() - new Date(a.derniere_connexion).getTime() < 6 * 60 * 1000;
   const nbEnLigne = appareils.filter(enLigne).length;
-  $("nb-appareils").querySelector("span").textContent = `${fmt(appareils.length)} appareil${appareils.length > 1 ? "s" : ""} · ${fmt(nbEnLigne)} en ligne`;
+  const debut = appareils.reduce((m, a) => !m || (a.premiere_connexion && a.premiere_connexion < m) ? a.premiere_connexion : m, "");
+  const debutTxt = debut ? " · suivis depuis le " + debut.slice(0, 10).split("-").reverse().join("/") : "";
+  $("nb-appareils").querySelector("span").textContent = `${fmt(appareils.length)} appareil${appareils.length > 1 ? "s" : ""} · ${fmt(nbEnLigne)} en ligne${debutTxt}`;
   $("tous-appareils").innerHTML = liste.length ? liste.map((a) => {
     const b = bloques.has(a.id);
     return `<tr class="${b ? "bloque" : ""}"><td><span class="id-appareil">${echapper(a.id)}</span></td>
