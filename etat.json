@@ -34,5 +34,13 @@
   "supabase": {
     "url": "https://vfodwtswrjixxcyknggr.supabase.co",
     "cle": "sb_publishable_47GqMSfvpHhDW8u9NV6svQ_mMy6Wjtz"
+  },
+  "patch": {
+    "base": 36,
+    "numero": 1,
+    "lien": "https://github.com/ChamssAT/sentinelles-controle/releases/download/v36-patchs/patch-36-1.pck",
+    "sha256": "fbabbe3c4d1dc9e8dd62866c22c3abcc1674edd1bb437598db8e535e7aec2406",
+    "taille": 73424,
+    "notes": "Demande du nom du joueur une seule fois (centre de contrôle)"
   }
 }
