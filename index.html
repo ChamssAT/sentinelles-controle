@@ -440,16 +440,12 @@ details summary { cursor: pointer; color: var(--encre-2); font-weight: 500; marg
       </div>
 
       <div class="kpis">
-        <div class="kpi"><div class="ico t-ocre"><svg><use href="#i-gens"/></svg></div><b id="n-install" class="squelette">00</b><span id="libelle-install">appareils ont installé le jeu</span></div>
+        <div class="kpi"><div class="ico t-ocre"><svg><use href="#i-gens"/></svg></div><b id="n-install" class="squelette">00</b><span>appareils ont installé le jeu</span></div>
         <div class="kpi"><div class="ico t-acacia"><svg><use href="#i-soleil"/></svg></div><b id="n-jour" class="squelette">00</b><span>actifs aujourd'hui</span></div>
         <div class="kpi"><div class="ico t-nuit"><svg><use href="#i-semaine"/></svg></div><b id="n-7j" class="squelette">00</b><span>actifs sur 7 jours (cumul)</span></div>
         <div class="kpi"><div class="ico t-laterite"><svg><use href="#i-fusee"/></svg></div><b id="n-lancements" class="squelette">00</b><span>lancements en ligne</span></div>
         <div class="kpi"><div class="ico t-ocre"><svg><use href="#i-maj"/></svg></div><b id="n-telech" class="squelette">00</b><span>téléchargements d'APK</span></div>
       </div>
-
-      <p class="note" id="note-install" hidden style="margin-top:10px"></p>
-
-      <p class="note" id="alerte-supabase" hidden style="margin-top:14px;padding:10px 12px;border-left:3px solid var(--ocre);background:rgba(214,130,58,.08)"></p>
 
       <div class="grille">
         <div class="carte c8">
@@ -593,8 +589,8 @@ details summary { cursor: pointer; color: var(--encre-2); font-weight: 500; marg
             <button class="bouton ocre" id="btn-code-panneau">Afficher les appareils</button></div>
         </div>
         <div class="tableau" style="margin-top:12px"><table>
-          <thead><tr><th>Appareil</th><th>Téléphone</th><th>Pays</th><th>Version</th><th>Dernière connexion</th><th>Connexions</th><th></th></tr></thead>
-          <tbody id="tous-appareils"><tr><td colspan="7" class="vide">Chargement…</td></tr></tbody>
+          <thead><tr><th>Appareil</th><th>Joueur</th><th>Téléphone</th><th>Pays</th><th>Version</th><th>Dernière connexion</th><th>Connexions</th><th></th></tr></thead>
+          <tbody id="tous-appareils"><tr><td colspan="8" class="vide">Chargement…</td></tr></tbody>
         </table></div>
       </div>
       <div class="grille">
@@ -822,23 +818,6 @@ async function chargerVersions() {
 }
 
 // ------------------------------------------------------------ statistiques
-// État du service Supabase : null (pas encore appelé), "ok", "endormi" (injoignable) ou "refuse" (code).
-let etatSupabase = null;
-function lienSupabase() {
-  const sb = etat && etat.supabase;
-  const ref = sb && sb.url ? sb.url.replace(/^https?:\/\//, "").split(".")[0] : "";
-  return ref ? "https://supabase.com/dashboard/project/" + encodeURIComponent(ref) : "https://supabase.com/dashboard";
-}
-function alerteSupabase(texte) {
-  const a = $("alerte-supabase");
-  if (!a) return;
-  a.hidden = !texte;
-  a.innerHTML = texte || "";
-}
-// Message commun : projet Supabase gratuit mis en pause (le nom d'hôte disparaît, donc « Failed to fetch »).
-function messageEndormi() {
-  return `Service de statistiques endormi : le projet Supabase gratuit se met en pause après une semaine sans activité — les données sont conservées. <a href="${lienSupabase()}" target="_blank" rel="noopener">Ouvrir Supabase</a>, cliquez « Restore project », attendez une minute, puis rechargez cette page.`;
-}
 function poser(id, n) { const el = $(id); el.classList.remove("squelette"); el.textContent = n === null || n === undefined ? "?" : fmt(n); el.title = n === null ? "service de comptage injoignable : réessayez" : ""; }
 // Compteur anonyme (abacus) : 30 requêtes / 10 s au plus, et des erreurs 500 passagères. Les requêtes partent donc
 // une par une (file), avec 2 nouvelles tentatives ; une valeur illisible vaut null (« ? »), jamais un faux 0.
@@ -868,10 +847,8 @@ async function statsSupabase() {
     const r = await fetch(sb.url.replace(/\/$/, "") + "/rest/v1/rpc/statistiques", { method: "POST", cache: "no-store",
       headers: { apikey: sb.cle, "Content-Type": "application/json", ...(sb.cle.startsWith("eyJ") ? { Authorization: "Bearer " + sb.cle } : {}) },
       body: JSON.stringify({ p_code: code }) });
-    if (!r.ok) { etatSupabase = [400, 401, 403].includes(r.status) ? "refuse" : "endormi"; return null; }
-    etatSupabase = "ok";
-    return await r.json();
-  } catch (e) { etatSupabase = "endormi"; return null; }
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
 }
 const cleJour = (d) => "j-" + d.toISOString().slice(0, 10).replace(/-/g, "");
 
@@ -906,14 +883,6 @@ async function chargerStats() {
   for (let i = 29; i >= 0; i--) { const d = new Date(); d.setUTCDate(d.getUTCDate() - i); jours.push(d); }
   const sbs = await statsSupabase();
   if (sbs) {   // vrais chiffres (liste des appareils)
-    alerteSupabase("");
-    const jma = (sbs.depuis || "").split("-");
-    const depuis = jma.length === 3 ? `${jma[2]}/${jma[1]}/${jma[0]}` : "";
-    $("libelle-install").textContent = "appareils suivis" + (depuis ? ` (depuis le ${depuis})` : "");
-    const ab = await compteur("installations");
-    const ni = $("note-install");
-    ni.hidden = ab === null;
-    if (ab !== null) ni.textContent = `Compteur historique : ${fmt(ab)} installation${ab > 1 ? "s" : ""} au total, y compris les appareils qui ne se sont pas reconnectés depuis l'activation de la liste. Peut contenir des essais techniques.`;
     poser("n-install", sbs.installations); poser("n-lancements", sbs.lancements);
     const pj = sbs.par_jour || {};
     const vals = jours.map((d) => pj[d.toISOString().slice(0, 10).replace(/-/g, "")] || 0);
@@ -952,7 +921,6 @@ async function chargerStats() {
   $("par-version").innerHTML = lignes.length ? lignes.map(([c, n]) =>
     `<div class="l"><span>${echapper(nom(c))}</span><span class="jauge"><i style="width:${100 * n / m}%"></i></span><b>${n}</b></div>`).join("")
     : `<p class="note" style="margin:0">Aucun appareil compté pour l'instant. Les chiffres apparaîtront dès que des joueurs lanceront le jeu avec internet.</p>`;
-  alerteSupabase(etatSupabase === "endormi" ? messageEndormi() : etatSupabase === "refuse" ? "Code du panneau refusé : saisissez le code actuel dans l'onglet Appareils." : "");
 }
 
 // ------------------------------------------------------------ liste des appareils (Supabase)
@@ -970,7 +938,7 @@ function ilYa(date) {
 async function chargerAppareils() {
   const sb = etat && etat.supabase;
   if (!sb || !sb.url || !sb.cle) {
-    $("tous-appareils").innerHTML = `<tr><td colspan="7" class="vide">Liste des appareils pas encore activée (projet Supabase à relier).</td></tr>`;
+    $("tous-appareils").innerHTML = `<tr><td colspan="8" class="vide">Liste des appareils pas encore activée (projet Supabase à relier).</td></tr>`;
     $("par-pays").innerHTML = `<p class="note" style="margin:0">Disponible quand la liste des appareils sera activée.</p>`;
     $("nb-appareils").querySelector("span").textContent = "liste inactive";
     return;
@@ -986,44 +954,35 @@ async function chargerAppareils() {
       headers: { apikey: sb.cle, "Content-Type": "application/json", ...(sb.cle.startsWith("eyJ") ? { Authorization: "Bearer " + sb.cle } : {}) },
       body: JSON.stringify({ p_code: code }) });
     if (!r.ok) {
-      etatSupabase = [400, 401, 403].includes(r.status) ? "refuse" : "endormi";
-      if (etatSupabase === "refuse") { memoire.effacer("pc_code"); $("code-panneau-zone").classList.remove("cache"); toast("Code du panneau refusé.", true); }
+      if ([400, 401, 403].includes(r.status)) { memoire.effacer("pc_code"); $("code-panneau-zone").classList.remove("cache"); toast("Code du panneau refusé.", true); }
       throw new Error("erreur " + r.status);
     }
-    etatSupabase = "ok";
-    alerteSupabase("");
     appareils = await r.json();
     $("code-panneau-zone").classList.add("cache");
     afficherAppareils();
-  } catch (e) {
-    const msg = etatSupabase === "endormi" ? messageEndormi()
-      : etatSupabase === "refuse" ? "Code du panneau refusé : saisissez le code actuel ci-dessus."
-      : `Liste indisponible (${echapper(e.message)}).`;
-    $("tous-appareils").innerHTML = `<tr><td colspan="7" class="vide">${msg}</td></tr>`;
-    if (etatSupabase === "endormi") $("par-pays").innerHTML = `<p class="note" style="margin:0">Indisponible tant que le service de statistiques est endormi.</p>`;
-  }
+  } catch (e) { $("tous-appareils").innerHTML = `<tr><td colspan="8" class="vide">Liste indisponible (${echapper(e.message)}).</td></tr>`; }
 }
 function afficherAppareils() {
   if (!appareils || !etat) return;
   const bloques = new Set((etat.appareils_bloques || []).map((x) => String(x.id || x).toUpperCase()));
   const f = $("filtre-appareils").value.trim().toLowerCase();
-  const liste = appareils.filter((a) => !f || [a.id, a.modele, a.pays, nomPays(a.pays), a.nom_version, a.systeme].join(" ").toLowerCase().includes(f));
+  const liste = appareils.filter((a) => !f || [a.id, a.nom, a.modele, a.pays, nomPays(a.pays), a.nom_version, a.systeme].join(" ").toLowerCase().includes(f));
   // « en ligne » : signe de vie depuis moins de 6 min (le jeu ouvert en envoie un toutes les 4 min)
   const enLigne = (a) => Date.now() - new Date(a.derniere_connexion).getTime() < 6 * 60 * 1000;
   const nbEnLigne = appareils.filter(enLigne).length;
-  const debut = appareils.reduce((m, a) => !m || (a.premiere_connexion && a.premiere_connexion < m) ? a.premiere_connexion : m, "");
-  const debutTxt = debut ? " · suivis depuis le " + debut.slice(0, 10).split("-").reverse().join("/") : "";
-  $("nb-appareils").querySelector("span").textContent = `${fmt(appareils.length)} appareil${appareils.length > 1 ? "s" : ""} · ${fmt(nbEnLigne)} en ligne${debutTxt}`;
+  $("nb-appareils").querySelector("span").textContent = `${fmt(appareils.length)} appareil${appareils.length > 1 ? "s" : ""} · ${fmt(nbEnLigne)} en ligne`;
   $("tous-appareils").innerHTML = liste.length ? liste.map((a) => {
     const b = bloques.has(a.id);
+    const nom = a.nom ? `<b>${echapper(a.nom)}</b>` : '<span style="opacity:.45">—</span>';
     return `<tr class="${b ? "bloque" : ""}"><td><span class="id-appareil">${echapper(a.id)}</span></td>
+      <td>${nom}</td>
       <td class="modele"><b>${echapper(a.modele || "?")}</b><span>${echapper(a.systeme || "")}</span></td>
       <td style="white-space:nowrap"><span class="drapeau">${drapeau(a.pays)}</span>${echapper(nomPays(a.pays))}</td>
       <td>${echapper(a.nom_version || "")}<div class="sous-l">code ${a.version ?? "?"}</div></td>
       <td title="${new Date(a.derniere_connexion).toLocaleString("fr-FR")}">${enLigne(a) ? '<b style="color:#2f9e44">● en ligne</b>' : ilYa(a.derniere_connexion)}<div class="sous-l">depuis le ${new Date(a.premiere_connexion).toLocaleDateString("fr-FR")}</div></td>
       <td>${fmt(a.connexions)}</td>
       <td style="text-align:right">${b ? '<span class="pastille rouge">Bloqué</span>' : `<button class="bouton petit" data-bloquer-id="${echapper(a.id)}" data-modele-app="${echapper(a.modele || "")}">Bloquer</button>`}</td></tr>`;
-  }).join("") : `<tr><td colspan="7" class="vide">${appareils.length ? "Aucun appareil ne correspond." : "Aucun appareil pour l'instant."}</td></tr>`;
+  }).join("") : `<tr><td colspan="8" class="vide">${appareils.length ? "Aucun appareil ne correspond." : "Aucun appareil pour l'instant."}</td></tr>`;
   const parPays = {};
   appareils.forEach((a) => { parPays[a.pays || ""] = (parPays[a.pays || ""] || 0) + 1; });
   const lignes = Object.entries(parPays).sort((x, y) => y[1] - x[1]).slice(0, 8);
